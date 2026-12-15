@@ -111,17 +111,25 @@ test('many command books keep the strategy top bar to one row inside the screen'
       const rect = (e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; };
       const bar = document.querySelector('.topbar'), sys = document.querySelector('.sysmenu-btn');
       const date = bar.querySelector('.date'), views = bar.querySelector('.tbtns');
-      return { bar: rect(bar), sys: rect(sys), dateTop: rect(date).top, viewsTop: rect(views).top, pips: bar.querySelectorAll('.books i').length };
+      return {
+        bar: rect(bar), sys: rect(sys), dateTop: rect(date).top, viewsTop: rect(views).top,
+        pips: bar.querySelectorAll('.books i').length,
+        count: bar.querySelector('.books + b')?.textContent,
+        pipUsed: [...bar.querySelectorAll('.books i')].map((p) => p.classList.contains('used')),
+      };
     });
     assert.equal(r.pips, 3, 'the pips stay a compact proportion, while the exact number remains beside them');
+    assert.equal(r.count, '17', 'the numeric counter stays exact while the pips summarize the proportion');
+    assert.deepEqual(r.pipUsed, [false, false, false], 'a full stock of books leaves every pip unused');
     const oneLeft = await page.evaluate(() => {
       const { g, debug } = window.__game;
       g.books = 1; debug.hud();
       const pips = [...document.querySelectorAll('.topbar .books i')];
+      const state = { count: document.querySelector('.topbar .books + b')?.textContent, used: pips.map((p) => p.classList.contains('used')) };
       g.books = 17; debug.hud();
-      return pips.map((p) => p.classList.contains('used'));
+      return state;
     });
-    assert.deepEqual(oneLeft, [true, true, false], 'one remaining book still leaves one unused pip');
+    assert.deepEqual(oneLeft, { count: '1', used: [true, true, false] }, 'one remaining book shows its exact count and still leaves one unused pip');
     assert.ok(Math.abs(r.viewsTop - r.dateTop) < 10, `the view buttons stay on the bar's first row: ${JSON.stringify(r)}`);
     assert.ok(r.bar.left >= 0 && r.bar.right <= 1463, `the bar stays inside the window: ${JSON.stringify(r)}`);
     assert.ok(r.bar.right <= r.sys.left - 9 || r.bar.bottom <= r.sys.top, `the bar stays clear of ☰ 系统: ${JSON.stringify(r)}`);
