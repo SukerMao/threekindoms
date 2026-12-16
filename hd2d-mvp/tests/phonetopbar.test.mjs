@@ -13,7 +13,7 @@ before(async () => {
     const { g, G } = window.__game, mine = G.citiesOf(g, g.player);
     mine.forEach((c, i) => { c.gold = i ? 0 : 409959; c.rice = i ? 0 : 409959; });
     mine.flatMap((c) => c.officers).forEach((id, i) => { g.officers[id].soldiers = i ? 0 : 999999; });
-    G.data().rules.books.fill(13); g.books = 13;
+    G.data().rules.books.fill(13); g.turnBooks = 13; g.books = 13;
   });
 });
 after(() => game?.close());

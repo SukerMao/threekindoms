@@ -105,7 +105,7 @@ export function rng(g) {
 
 // ---------- New game ----------
 export function newGame(playerFaction, level, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
-  const g = { version: SAVE_VERSION, level, player: playerFaction, year: 189, month: 0, seed, turnIdx: -1, monthDone: false, current: null, books: 0, over: null };
+  const g = { version: SAVE_VERSION, level, player: playerFaction, year: 189, month: 0, seed, turnIdx: -1, monthDone: false, current: null, books: 0, turnBooks: null, over: null };
   const r = rng(g);
   g.order = r(5); // 新游戏随机0–4 (5.2)
   g.cities = D.cities.map((c) => ({
@@ -166,6 +166,14 @@ export const factionName = (g, f) => {
 export const troopsOf = (g, c) => c.officers.reduce((a, id) => a + g.officers[id].soldiers, 0);
 // The table ends at 30 cities (13 books); a pack's realm past that keeps the last entry.
 export const books = (g, f) => D.rules.books[Math.min(citiesOf(g, f).length, D.rules.books.length - 1)];
+// The allowance handed out at this turn's start. g.books falls as commands are spent; this stays fixed
+// so a city changing hands mid-turn does not change the HUD's denominator. Old records first receive
+// the best fallback available (their remaining books and the current city allowance) in upgrade().
+export const bookAllowance = (g, f) => {
+  const left = Number.isInteger(g?.books) && g.books >= 0 ? g.books : 0;
+  if (Number.isInteger(g?.turnBooks) && g.turnBooks >= 0) return Math.max(g.turnBooks, left);
+  return Math.max(left, books(g, f));
+};
 
 // ---------- Income (5.2): every city, ID 29→0, regardless of owner ----------
 // Empty cities too: the original's loop (bank25 $A429 / $A5EE) has no owner test, so an empty city's gold and rice grow
@@ -481,7 +489,7 @@ async function rotate(g, io) {
     if (rulerTaken(g, f) && !(await succession(g, io, f, g.factions[f].ruler, true))) { if (g.over) return; continue; }
     g.current = f;
     if (talentCount(g) < 30) { g.over = { type: 'talent' }; await io.event({ type: 'talent' }); return; }
-    g.books = books(g, f);
+    g.turnBooks = g.books = books(g, f);
     if (!g.monthDone) {
       g.monthDone = true;
       if (g.month === 3) await io.event({ type: 'income', kind: 'gold', list: income(g, 'gold') });
@@ -794,7 +802,11 @@ export function upgrade(g) {
   const ok = g.version === SAVE_VERSION && Number.isInteger(g.year) && Number.isInteger(g.month) && Number.isInteger(g.player)
     && Array.isArray(g.officers) && Array.isArray(g.factions) && Array.isArray(g.cities) && g.cities.length === (D?.cities.length ?? 30) && g.cities.every((c) => Array.isArray(c?.officers))
     && samePack(g);
-  return ok ? g : null;
+  if (!ok) return null;
+  if (!Number.isInteger(g.turnBooks) || g.turnBooks < 0) {
+    g.turnBooks = Math.max(Number.isInteger(g.books) && g.books >= 0 ? g.books : 0, books(g, g.player));
+  }
+  return g;
 }
 const fromBak = new WeakSet();
 export const restored = (g) => fromBak.has(g);

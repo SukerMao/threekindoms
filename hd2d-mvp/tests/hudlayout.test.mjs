@@ -96,14 +96,17 @@ test('the still stands beside the list, clear of the panels', async () => {
 });
 
 test('many command books keep the strategy top bar to one row inside the screen', async () => {
-  const books = await page.evaluate(() => window.__game.G.data().rules.books.slice());
+  const saved = await page.evaluate(() => {
+    const { g, G } = window.__game;
+    return { books: G.data().rules.books.slice(), owned: g.books, turnBooks: g.turnBooks };
+  });
   try {
     await page.setViewportSize({ width: 1463, height: 823 });
     await page.waitForFunction(() => innerWidth === 1463);
     await page.evaluate(() => {
       const { g, debug, G } = window.__game;
       G.data().rules.books.fill(13);
-      g.books = 13;
+      g.turnBooks = 13; g.books = 13;
       debug.hud();
     });
     await page.waitForTimeout(150);
@@ -181,20 +184,58 @@ test('many command books keep the strategy top bar to one row inside the screen'
     });
     assert.deepEqual(cleared, { wrap: false, zoom: '', room: '' }, 'losing the system button clears the fitted state');
   } finally {
-    await page.evaluate((books) => {
-      window.__game.G.data().rules.books.splice(0, books.length, ...books);
+    await page.evaluate((saved) => {
+      const { g, G } = window.__game;
+      G.data().rules.books.splice(0, saved.books.length, ...saved.books);
+      g.books = saved.owned; g.turnBooks = saved.turnBooks;
       document.body.dataset.input = 'mouse';
       document.querySelector('.topbar .res').style.removeProperty('min-width');
       window.__game.debug.hud();
-    }, books);
+    }, saved);
     await page.setViewportSize({ width: 1600, height: 900 });
+  }
+});
+
+test('the command-book denominator stays at the turn-start allowance when cities change mid-turn', async () => {
+  const saved = await page.evaluate(() => {
+    const { g } = window.__game;
+    return { owners: g.cities.map((c) => c.faction), books: g.books, turnBooks: g.turnBooks };
+  });
+  try {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const r = await page.evaluate(() => {
+      const { g, G, debug } = window.__game;
+      const gained = g.cities.filter((c) => c.faction !== g.player).slice(0, 5);
+      for (const c of gained) c.faction = g.player;
+      g.turnBooks = 7; g.books = 6;
+      const before = G.books(g, g.player);
+      gained[0].faction = G.NONE;
+      const after = G.books(g, g.player);
+      debug.hud();
+      const read = () => ({ count: document.querySelector('.topbar .books + b')?.textContent, used: [...document.querySelectorAll('.topbar .books i')].map((p) => p.classList.contains('used')) });
+      const full = read();
+      g.books = 4; debug.hud();
+      return { before, after, full, lower: read() };
+    });
+    assert.ok(r.after < r.before, 'losing a city lowers the current city allowance');
+    assert.equal(r.full.count, '6/7', 'losing a city does not change the displayed denominator');
+    assert.deepEqual(r.full.used, [false, false, false], 'the remaining count uses the fixed turn allowance for pip proportions');
+    assert.equal(r.lower.count, '4/7', 'spending books changes only the numerator');
+    assert.deepEqual(r.lower.used, [true, false, false], 'pips still use the turn-start allowance after the city count changed');
+  } finally {
+    await page.evaluate((saved) => {
+      const { g, debug } = window.__game;
+      g.cities.forEach((c, i) => { c.faction = saved.owners[i]; });
+      g.books = saved.books; g.turnBooks = saved.turnBooks;
+      debug.hud();
+    }, saved);
   }
 });
 
 test('a command vignette blinks the pip it is about to burn, and blinks only the number when no pip changes', async () => {
   const saved = await page.evaluate(() => {
     const { g, G } = window.__game, c = g.cities[g.factions[g.player].city];
-    return { books: G.data().rules.books.slice(), owned: g.books, gold: c.gold, industry: c.industry };
+    return { books: G.data().rules.books.slice(), owned: g.books, turnBooks: g.turnBooks, gold: c.gold, industry: c.industry };
   });
   try {
     await page.setViewportSize({ width: 1600, height: 900 });
@@ -202,7 +243,7 @@ test('a command vignette blinks the pip it is about to burn, and blinks only the
     const runDevelop = async (total, left) => {
       await page.evaluate(({ total, left }) => {
         const { g, debug, G } = window.__game, c = g.cities[g.factions[g.player].city];
-        G.data().rules.books.fill(total); g.books = left; c.gold = 3000; c.industry = 0; debug.hud();
+        G.data().rules.books.fill(total); g.turnBooks = total; g.books = left; c.gold = 3000; c.industry = 0; debug.hud();
       }, { total, left });
       await openCmds(page, '城');
       await page.locator('.dock .acts .cmd', { hasText: '开发' }).click();
@@ -234,6 +275,7 @@ test('a command vignette blinks the pip it is about to burn, and blinks only the
     await page.evaluate(async ({ saved }) => {
       const { g, debug, G } = window.__game, c = g.cities[g.factions[g.player].city];
       G.data().rules.books.splice(0, saved.books.length, ...saved.books); g.books = saved.owned;
+      g.turnBooks = saved.turnBooks;
       c.gold = saved.gold; c.industry = saved.industry;
       (await import('./src/pace.js')).setPace(1);
       debug.hud();

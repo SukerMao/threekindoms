@@ -594,6 +594,7 @@ const padKbd = (k) => `<kbd class="pg" data-glyph="${k}" data-label="${padKey(k)
 const padPress = (b) => { b.click(); b.classList.add('padhit'); setTimeout(() => b.classList.remove('padhit'), 160); };
 const pad = createPad({
   onActivate() {
+    placeStrategyHud();
     // Picked up after the mouse: a button the mouse left focused on the HUD would take the directions from the map.
     const a = document.activeElement;
     if (onMap() && isControl(a) && root().contains(a)) a.blur();
@@ -604,6 +605,7 @@ const pad = createPad({
     cursorShow();
   },
   onMouse(event) {
+    placeStrategyHud();
     const menu = $('.sysmenu-list.pad-pages:not([hidden])');
     if (!menu) return;
     const refresh = () => { if (menu.isConnected && !menu.hidden && !pad.active && menu.cyclePage) menu.refreshPages(); };
@@ -1953,8 +1955,9 @@ const BOOK_PIPS = 3;
 const bookPipUsed = (total, left, shown = Math.min(total, BOOK_PIPS)) => total
   ? Math.max(0, Math.min(shown, Math.floor((total - left) / total * shown)))
   : 0;
+const bookAllowance = () => G.bookAllowance(g, g.player);
 const bookPips = () => {
-  const total = G.books(g, g.player), shown = Math.min(total, BOOK_PIPS), used = bookPipUsed(total, g.books, shown);
+  const total = bookAllowance(), shown = Math.min(total, BOOK_PIPS), used = bookPipUsed(total, g.books, shown);
   return h('span', { class: 'books' }, Array.from({ length: shown }, (_, i) => h('i', { class: i < used ? 'used' : '' })));
 };
 
@@ -1963,7 +1966,7 @@ function hud() {
   // Once the player's faction has fallen (its ruler cleared) there is no realm to show; ending() takes over.
   if (g.factions[g.player].ruler == null) { clear(); root().append(sysButtons()); return; }
   const pf = g.player, mine = G.citiesOf(g, pf);
-  const bookTotal = G.books(g, pf);
+  const bookTotal = bookAllowance();
   const sum = (k) => mine.reduce((a, c) => a + c[k], 0);
   const troops = mine.reduce((a, c) => a + G.troopsOf(g, c), 0);
   const turnF = g.current;
@@ -2012,7 +2015,7 @@ function placeStrategyHud() {
   const GAP = 10, EDGE = 12, W = innerWidth;
   const bar = $('.topbar'), panel = $('.citypanel'), dock = $('.dock'), end = $('.endturn');
   // The list is out of flow: a font load can change its width without resizing the dock.
-  const els = [bar, panel, dock, end, !PHONE && dock?.querySelector('.acts')].filter(Boolean);
+  const els = [bar, panel, dock, end, $('.sysmenu-btn'), !PHONE && dock?.querySelector('.acts')].filter(Boolean);
   if (hudWatch && (els.length !== hudWatched.length || els.some((e, i) => e !== hudWatched[i]))) { hudWatch.disconnect(); for (const e of els) hudWatch.observe(e); hudWatched = els; }
   if (bar && !PHONE) fitTopbar(bar, GAP, EDGE);
   const top = visibleRect(bar);
@@ -2073,38 +2076,51 @@ function fitTopbar(bar, GAP, EDGE) {
   const centredRoom = Math.max(0, 2 * Math.min(innerWidth / 2 - EDGE, sys.left - GAP - innerWidth / 2));
   const wrap = natural > centredRoom + 0.5;
   if (!wrap) { probe.remove(); reset(); return; }
-  // Shrink only for the pad. Test the wrapped bar itself at each candidate zoom, rather than estimating from a
-  // separate unwrapped measurement: its gap changes at some widths and CSS zoom rounds text and borders slightly,
-  // so an estimate could still leave it one pixel too wide and wrap to a second row. Keep 1px clear of the room.
+  const oneLine = (el) => {
+    const boxes = [...el.children].map((c) => c.getBoundingClientRect()).filter((b) => b.width && b.height);
+    return boxes.length < 2 || Math.max(...boxes.map((b) => b.top)) - Math.min(...boxes.map((b) => b.top)) < 10;
+  };
+  // Shrink only for the pad. CSS zoom rounds text and borders slightly, so a hidden clone can fit at a zoom where the
+  // real bar still wraps. Estimate once from the natural width, then verify that estimate on the live bar and step down
+  // only if it wraps: measuring every zoom on the live bar forces a full layout each time and stalls a frame.
   // The floor is 0.80: with fallback fonts, 13 books and wide resource totals, 1024 is otherwise just below one row.
   const MIN_ZOOM = 0.8;
   const fitRoom = Math.max(0, room - 1);
-  let wantZoom = 1;
-  if (document.body.dataset.input === 'pad') {
-    probe.classList.add('wrap');
-    const fits = (z) => {
-      probe.style.cssText = `position:fixed;left:0;top:0;width:auto;visibility:hidden;pointer-events:none;transform:none;zoom:${z};`;
-      probe.style.setProperty('--bar-room', `${Math.floor(fitRoom / z)}px`);
-      const box = probe.getBoundingClientRect(), tops = [...probe.children].map((c) => c.getBoundingClientRect().top);
-      return box.width <= fitRoom + 0.5 && Math.max(...tops) - Math.min(...tops) < 10;
-    };
-    if (!fits(1)) {
-      if (!fits(MIN_ZOOM)) wantZoom = MIN_ZOOM;
-      else {
-        let lo = MIN_ZOOM, hi = 1;
-        for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
-        wantZoom = lo;
-      }
-    }
-  }
   probe.remove();
-  // max-width lives inside the zoomed coordinate system, so it must be in unscaled pixels. At the zoom
-  // floor, use room / zoom: content that still does not fit wraps inside that width rather than covering ☰ 系统.
-  const wantRoom = wantZoom < 1 ? Math.floor(fitRoom / wantZoom) : room;
-  const zoom = Number.parseFloat(getComputedStyle(bar).zoom) || 1;
-  if (Math.abs(zoom - wantZoom) > 0.001) bar.style.zoom = String(wantZoom);
-  if (bar.style.getPropertyValue('--bar-room') !== `${wantRoom}px`) bar.style.setProperty('--bar-room', `${wantRoom}px`);
-  if (!bar.classList.contains('wrap')) bar.classList.add('wrap');
+  // max-width lives inside the zoomed coordinate system, so it must be in unscaled pixels.
+  const apply = (z) => {
+    const zRoom = z < 1 ? Math.floor(fitRoom / z) : room;
+    if (z < 1) {
+      const zoom = Number.parseFloat(bar.style.zoom) || 1;
+      if (Math.abs(zoom - z) > 0.0001) bar.style.zoom = String(z);
+    } else if (bar.style.zoom) bar.style.removeProperty('zoom');
+    if (bar.style.getPropertyValue('--bar-room') !== `${zRoom}px`) bar.style.setProperty('--bar-room', `${zRoom}px`);
+    if (!bar.classList.contains('wrap')) bar.classList.add('wrap');
+  };
+  const realFits = () => bar.getBoundingClientRect().width <= fitRoom + 0.5 && oneLine(bar);
+  if (document.body.dataset.input !== 'pad') { apply(1); return; }
+  // A 0.002 grid is conservative against zoom rounding. It is only a starting point: every applied value is checked
+  // on the live bar, and a wrapped result keeps stepping down as the reviewer asked.
+  const round3 = (z) => Number(z.toFixed(3));
+  const estimate = Math.min(1, Math.max(MIN_ZOOM, Math.floor(fitRoom / natural * 500) / 500));
+  apply(estimate);
+  if (realFits()) return;
+  if (estimate <= MIN_ZOOM) { apply(1); return; } // the floor still wraps: keep full text size and wrap only
+  // Rounding is usually only a few thousandths: try those first, then verify the floor before a cheaper coarse walk.
+  let z = estimate;
+  for (let i = 0; i < 8 && z > MIN_ZOOM + 0.0001; i++) {
+    z = round3(Math.max(MIN_ZOOM, z - 0.002));
+    apply(z);
+    if (realFits()) return;
+  }
+  if (z <= MIN_ZOOM + 0.0001) { apply(1); return; }
+  apply(MIN_ZOOM);
+  if (!realFits()) { apply(1); return; }
+  for (z = round3(Math.max(MIN_ZOOM, z - 0.01)); z > MIN_ZOOM + 0.0001; z = round3(z - 0.01)) {
+    apply(z);
+    if (realFits()) return;
+  }
+  apply(MIN_ZOOM);
 }
 hud.log = [];
 function addLog(x) { hud.log.push(x); if (hud.log.length > 80) hud.log.shift(); log(x); }
@@ -2653,7 +2669,7 @@ const DOING = { land: 'cmd.doing_land', industry: 'cmd.doing_industry', pop: 'cm
 const doing = (act, sub) => t('cmd.doing', { what: act === 'develop' && DOING[sub] ? t(DOING[sub]) : actName(act) });
 function cmdVignette(result, cid, sub, onShow, part, books = 1) {
   const text = curAct === 'save' ? recordText(g.year, g.month, name(g.factions[g.player].ruler)) : null;
-  const total = G.books(g, g.player), shown = Math.min(total, BOOK_PIPS);
+  const total = bookAllowance(), shown = Math.min(total, BOOK_PIPS);
   const usedBefore = bookPipUsed(total, g.books, shown), usedAfter = bookPipUsed(total, Math.max(0, g.books - books), shown);
   const pips = [...$$('.topbar .books i')], burning = pips.slice(usedBefore, usedAfter);
   return playVignette({ scene: sceneFor(curAct, sub), caption: doing(curAct, sub), result, audio, text, onShow, part, books, blinkPips: () => burning, onBook: () => {
@@ -2939,7 +2955,7 @@ function showDeltas(cid, before) {
     if (parts.length && row) { row.classList.add('flash', parts[0][1] > 0 ? 'up' : 'down'); row.querySelector('.nm')?.append(...parts.map(([k, d]) => h('i', { class: `delta ${d > 0 ? 'up' : 'down'}` }, t('cmd.delta', { stat: t(OFF_STAT[k]), d: `${d > 0 ? '+' : ''}${d}` })))); changed = true; }
   }
   if (after.books < before.books && !vignettesOn()) {
-    const total = G.books(g, g.player), shown = Math.min(total, BOOK_PIPS);
+    const total = bookAllowance(), shown = Math.min(total, BOOK_PIPS);
     const beforeUsed = bookPipUsed(total, before.books, shown), afterUsed = bookPipUsed(total, after.books, shown);
     const pips = [...$$('.topbar .books i')];
     pips.forEach((pip, i) => pip.classList.toggle('used', i < afterUsed));
