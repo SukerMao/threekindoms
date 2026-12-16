@@ -140,7 +140,7 @@ test('stored pad shortcuts open numbered slots, quick-save and quick-load, and c
   await bind('读取记录', 1); // View
   await bind('快捷存档', 2); // L3
   await bind('快捷读档', 3); // R3
-  assert.equal(await p.locator('.topbar .record-hints kbd').count(), 4);
+  assert.equal(await p.locator('.topbar .record-hints').count(), 0, 'the shortcuts stay in ☰ 系统 instead of a top-bar legend');
   await shot(p, 'bindings');
   // Try moving quick-load onto the key already used for quick-save; cancelling keeps both.
   await tap(ok);
@@ -169,7 +169,7 @@ test('stored pad shortcuts open numbered slots, quick-save and quick-load, and c
   await tap(back); await tap('x'); await p.locator('.wikitable').waitFor(); await tap(back);
   await settings(); await walkTo(p, 'down', /恢复默认/); await tap(ok); await tap(ok);
   assert.equal(await p.locator('.sysmenu-group[data-tab=gamepad]').getByText('未绑定', { exact: false }).count(), 4);
-  assert.equal(await p.locator('.topbar .record-hints').isVisible(), false);
+  assert.equal(await p.locator('.topbar .record-hints').count(), 0);
   assert.deepEqual(p.errors, []);
   await p.close();
 });
@@ -196,10 +196,9 @@ test('bound keys follow the displayed actions without adding a second top-bar ro
   });
   try {
     await padTap(p, 'home');
-    const hints = p.locator('.topbar .record-hints');
     for (const width of [1440, 1024]) {
       await p.setViewportSize({ width, height: width === 1440 ? 900 : 600 });
-      assert.equal(await hints.isVisible(), false, 'record shortcuts stay in ☰ 系统 instead of making the top bar two rows');
+      assert.equal(await p.locator('.topbar .record-hints').count(), 0, 'record shortcuts stay in ☰ 系统 instead of making the top bar two rows');
     }
     await cmd(p, '军', '调遣');
     await p.locator('.mappick').waitFor();
@@ -221,10 +220,7 @@ test('bound keys follow the displayed actions without adding a second top-bar ro
       assert.equal(await p.locator('.roadsbtn').getAttribute('aria-pressed'), roads);
       await padTap(p, 'b');
     }
-    assert.equal(await hints.isVisible(), false);
-    assert.deepEqual(await hints.locator('kbd').evaluateAll(keys => keys.map(k => k.dataset.glyph)), ['x', 'view', 'l3', 'r3']);
-    assert.match(await hints.innerText(), /记录进度.*读取记录.*快捷存档.*快捷读档/s);
-    assert.equal(await hints.locator('button, [tabindex]').count(), 0);
+    assert.equal(await p.locator('.topbar .record-hints').count(), 0);
     await padTap(p, 'x');
     await p.locator('.slots').waitFor();
     assert.deepEqual(p.errors, []);

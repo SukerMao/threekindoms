@@ -1298,13 +1298,10 @@ if (desk) {
   // 界面大小's row names the zoom in use, which the window changes too (maximize, full screen, another screen).
   onUiZoom(() => { for (const b of $$('.uisize-row')) b.textContent = uiSizeLabel(); });
 }
+// The record-shortcut legend lived in the top bar and was removed; those shortcuts stay in ☰ 系统. This still
+// records which top-bar actions duplicate the pad's record keys, so their kbd badges can hide.
 function syncPadHints() {
   document.body.dataset.padRecordKeys = ['x', 'view'].filter(recordAction).join(' ');
-  const hints = $('.topbar .record-hints');
-  if (hints) hints.replaceChildren(...Object.entries(RECORD_ACTIONS).flatMap(([action, label]) => {
-    const key = recordKey(action);
-    return key ? [h('span', {}, h('kbd', { 'data-glyph': key, 'aria-label': padKey(key) }), label)] : [];
-  }));
 }
 syncPadHints();
 function useRecordAction(action, close) {
@@ -1950,8 +1947,8 @@ async function begin(state, loaded, resume = null, { keepSuspend = false, notice
 
 // Phone: the log box is put away (src/phone.css); each line shows as a toast instead, and the whole log is under ☰ 系统.
 const log = (html) => { const box = $('.logbox'); if (box) box.prepend(h('p', { html })); if (PHONE && !/^<small|^\s*$/.test(html)) toast(html, 2400); };
-// The number beside the pips is exact; the pips only show their rough proportion. A large realm can have 20+
-// 命令书, and drawing every one made the middle bar wider than the screen.
+// The number beside the pips is exact: books left / this turn's capacity. The pips only show their rough proportion.
+// The largest rule grants 13 命令书 (11+ cities); drawing every one made the middle bar much wider than its neighbours.
 const BOOK_PIPS = 3;
 const bookPipUsed = (total, left, shown = Math.min(total, BOOK_PIPS)) => total
   ? Math.max(0, Math.min(shown, Math.floor((total - left) / total * shown)))
@@ -1966,6 +1963,7 @@ function hud() {
   // Once the player's faction has fallen (its ruler cleared) there is no realm to show; ending() takes over.
   if (g.factions[g.player].ruler == null) { clear(); root().append(sysButtons()); return; }
   const pf = g.player, mine = G.citiesOf(g, pf);
+  const bookTotal = G.books(g, pf);
   const sum = (k) => mine.reduce((a, c) => a + c[k], 0);
   const troops = mine.reduce((a, c) => a + G.troopsOf(g, c), 0);
   const turnF = g.current;
@@ -1976,7 +1974,7 @@ function hud() {
       h('span', { class: 'date' }, t('game.date_bar', { y: g.year, m: g.month + 1 }), h('span', { class: `season s${Math.floor(g.month / 3)}`, title: t('game.season_tip', { month: MONTH_NAMES[g.month], weather: WEATHER_OF(g.month) }) }, SEASON_OF(g.month), h('small', {}, WEATHER_OF(g.month)))),
       // the words sit in their own spans: a phone puts them away (src/phone.css), which it cannot do to bare text (D88)
       h('span', { class: 'who turn' }, h('i', { class: 'dot', style: { background: colorOf(turnF ?? pf) } }), h('span', {}, turnF === pf ? t('game.turn_mine', { ruler: name(g.factions[pf].ruler) }) : turnF == null ? t('game.turn_wait') : t('game.turn_other', { house: factionName(turnF) }))),
-      turnF === pf ? h('span', { class: 'who' }, h('span', {}, t('game.orders')), bookPips(), h('b', {}, g.books)) : null,
+      turnF === pf ? h('span', { class: 'who' }, h('span', {}, t('game.orders')), bookPips(), h('b', {}, `${g.books}/${bookTotal}`)) : null,
       // two groups, one line on a wide screen (.resg is display: contents); a narrow phone puts 金 米 under 城 将 兵 (D88)
       // data-k: which number it is (showDeltas badges it), not text
       h('span', { class: 'res' }, h('span', { class: 'resg' }, h('span', {}, `${t('game.res_cities')} `, h('b', {}, mine.length)), h('span', {}, `${t('game.res_officers')} `, h('b', {}, mine.reduce((a, c) => a + c.officers.length, 0))),
@@ -1984,7 +1982,7 @@ function hud() {
       h('span', { class: 'tbtns' }, h('button', { class: `btn roadsbtn ${strategy.roadsOn ? 'on' : ''}`, 'aria-pressed': String(strategy.roadsOn), title: t('game.roads_tip'), 'data-pad': 'view', onclick: toggleRoads }, t('game.roads'), h('kbd', { class: 'pad-only' })),
       h('button', { class: `btn terrbtn ${strategy.territoryOn && strategy.territoryOnly == null ? 'on' : ''}`, 'aria-pressed': String(strategy.territoryOn && strategy.territoryOnly == null), title: t('game.territory_tip'), onclick: toggleTerritory }, t('game.territory')),
       h('button', { class: 'btn wikibtn', title: t('game.roster_tip'), 'data-pad': 'x', onclick: () => roster() }, t('game.roster'), h('kbd', { class: 'pad-only' }))),
-      turnF === pf ? h('span', { class: 'record-hints', 'aria-label': t('game.pad_record_hints') }) : null),
+    ),
     // The faction standings over the log (阿拉神丁@qq, 2026-11-19): they stay put however long the log grows. A ruler there is a
     // button: his 势力范围 alone on the map (territoryOf); the log folds to its newest line, as last left (PREF.logFold).
     h('div', { class: 'rightcol' },
@@ -2063,23 +2061,46 @@ function fitTopbar(bar, GAP, EDGE) {
     if (bar.style.getPropertyValue('--bar-room')) bar.style.removeProperty('--bar-room');
   };
   if (!sys || !r) { reset(); return; }
-  // Measure unwrapped and unzoomed: reading the live bar after it has wrapped or shrunk cannot reveal
-  // that the content is too wide in the first place. A hidden clone avoids changing the visible bar.
+  // Measure unwrapped and unzoomed: reading the live bar after it has wrapped or shrunk cannot reveal that the content
+  // is too wide in the first place. A hidden clone avoids changing the visible bar.
   const probe = bar.cloneNode(true);
-  probe.classList.remove('wrap', 'h-hints');
+  probe.classList.remove('wrap');
   probe.style.cssText = 'position:fixed;left:0;top:0;width:max-content;max-width:none;visibility:hidden;pointer-events:none;transform:none;zoom:1;';
   document.body.append(probe);
   const natural = probe.getBoundingClientRect().width;
-  probe.remove();
   const room = Math.max(0, Math.floor(sys.left - GAP - EDGE));
   // Width that still fits with the bar centred and clear of ☰ 系统.
   const centredRoom = Math.max(0, 2 * Math.min(innerWidth / 2 - EDGE, sys.left - GAP - innerWidth / 2));
   const wrap = natural > centredRoom + 0.5;
-  if (!wrap) { reset(); return; }
-  const wantZoom = document.body.dataset.input === 'pad' && natural > room + 0.5 ? Math.max(0.85, room / natural) : 1;
+  if (!wrap) { probe.remove(); reset(); return; }
+  // Shrink only for the pad. Test the wrapped bar itself at each candidate zoom, rather than estimating from a
+  // separate unwrapped measurement: its gap changes at some widths and CSS zoom rounds text and borders slightly,
+  // so an estimate could still leave it one pixel too wide and wrap to a second row. Keep 1px clear of the room.
+  // The floor is 0.80: with fallback fonts, 13 books and wide resource totals, 1024 is otherwise just below one row.
+  const MIN_ZOOM = 0.8;
+  const fitRoom = Math.max(0, room - 1);
+  let wantZoom = 1;
+  if (document.body.dataset.input === 'pad') {
+    probe.classList.add('wrap');
+    const fits = (z) => {
+      probe.style.cssText = `position:fixed;left:0;top:0;width:auto;visibility:hidden;pointer-events:none;transform:none;zoom:${z};`;
+      probe.style.setProperty('--bar-room', `${Math.floor(fitRoom / z)}px`);
+      const box = probe.getBoundingClientRect(), tops = [...probe.children].map((c) => c.getBoundingClientRect().top);
+      return box.width <= fitRoom + 0.5 && Math.max(...tops) - Math.min(...tops) < 10;
+    };
+    if (!fits(1)) {
+      if (!fits(MIN_ZOOM)) wantZoom = MIN_ZOOM;
+      else {
+        let lo = MIN_ZOOM, hi = 1;
+        for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+        wantZoom = lo;
+      }
+    }
+  }
+  probe.remove();
   // max-width lives inside the zoomed coordinate system, so it must be in unscaled pixels. At the zoom
   // floor, use room / zoom: content that still does not fit wraps inside that width rather than covering ☰ 系统.
-  const wantRoom = wantZoom < 1 ? Math.ceil(room / wantZoom) : room;
+  const wantRoom = wantZoom < 1 ? Math.floor(fitRoom / wantZoom) : room;
   const zoom = Number.parseFloat(getComputedStyle(bar).zoom) || 1;
   if (Math.abs(zoom - wantZoom) > 0.001) bar.style.zoom = String(wantZoom);
   if (bar.style.getPropertyValue('--bar-room') !== `${wantRoom}px`) bar.style.setProperty('--bar-room', `${wantRoom}px`);
@@ -2632,13 +2653,13 @@ const DOING = { land: 'cmd.doing_land', industry: 'cmd.doing_industry', pop: 'cm
 const doing = (act, sub) => t('cmd.doing', { what: act === 'develop' && DOING[sub] ? t(DOING[sub]) : actName(act) });
 function cmdVignette(result, cid, sub, onShow, part, books = 1) {
   const text = curAct === 'save' ? recordText(g.year, g.month, name(g.factions[g.player].ruler)) : null;
-  return playVignette({ scene: sceneFor(curAct, sub), caption: doing(curAct, sub), result, audio, text, onShow, part, books, onBook: () => {
-    const total = G.books(g, g.player), shown = Math.min(total, BOOK_PIPS);
-    const usedBefore = bookPipUsed(total, g.books, shown), used = bookPipUsed(total, Math.max(0, g.books - books), shown);
-    const pips = [...$$('.topbar .books i')];
-    pips.forEach((pip, i) => pip.classList.toggle('used', i < used));
-    for (const pip of pips.slice(usedBefore, used)) pip.classList.add('burn');
-    const n = $('.topbar .books + b'); if (n) n.textContent = Math.max(0, g.books - books);
+  const total = G.books(g, g.player), shown = Math.min(total, BOOK_PIPS);
+  const usedBefore = bookPipUsed(total, g.books, shown), usedAfter = bookPipUsed(total, Math.max(0, g.books - books), shown);
+  const pips = [...$$('.topbar .books i')], burning = pips.slice(usedBefore, usedAfter);
+  return playVignette({ scene: sceneFor(curAct, sub), caption: doing(curAct, sub), result, audio, text, onShow, part, books, blinkPips: () => burning, onBook: () => {
+    pips.forEach((pip, i) => pip.classList.toggle('used', i < usedAfter));
+    for (const pip of burning) pip.classList.add('burn');
+    const n = $('.topbar .books + b'); if (n) n.textContent = `${Math.max(0, g.books - books)}/${total}`;
   } });
 }
 // voice { title, text = res.msg, who, mood }: the original tells this result in a window, with the speaker's

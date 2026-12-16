@@ -5,7 +5,7 @@
 // fitTopbar, ui.css .topbar.wrap). Where the line fits it stays one line in the middle, as before.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startGame, skipIntro, closeMessages } from './game.mjs';
+import { startGame, skipIntro, closeMessages, newCampaign } from './game.mjs';
 
 const SIZES = [[1024, 600], [1100, 650], [1101, 650], [1200, 700], [1280, 800], [1366, 768], [1440, 900], [1600, 900], [1920, 1080]];
 // The title's first button and the ruler's name, as each language shows them.
@@ -61,6 +61,48 @@ for (const lang of Object.keys(LANGS)) {
     } finally { await page.context().close(); }
   });
 }
+
+// The owner's macOS run uses fallback fonts when the project's web fonts are unavailable. Those metrics make the bar
+// wider, and at <=1200 the wrapped bar's gap differs from the unwrapped one: the pad zoom is measured on the wrapped
+// bar itself so 1024-1200 widths stay on one row and clear of ☰ 系统.
+test('pad + fallback fonts: the strategy bar stays one row from 1024 through 1280 wide', async () => {
+  const page = await game.open('', { setup: (ctx) => ctx.route('**/*.woff2', (r) => r.abort()) });
+  try {
+    await newCampaign(page, '刘备');
+    await page.evaluate(() => {
+      const { g, G, debug } = window.__game;
+      G.data().rules.books.fill(13); g.books = 13; document.body.dataset.input = 'pad'; debug.hud();
+    });
+    for (const [width, height] of [[1024, 600], [1100, 650], [1101, 650], [1150, 700], [1200, 700], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => { document.body.dataset.input = 'pad'; dispatchEvent(new Event('resize')); });
+      await page.waitForTimeout(120);
+      const r = await page.evaluate(() => {
+        const bar = document.querySelector('.topbar'), b = bar.getBoundingClientRect(), sys = document.querySelector('.sysmenu-btn').getBoundingClientRect();
+        const date = bar.querySelector('.date').getBoundingClientRect(), views = bar.querySelector('.tbtns').getBoundingClientRect();
+        return { left: b.left, right: b.right, height: b.height, sysLeft: sys.left, dateTop: date.top, viewsTop: views.top, zoom: +getComputedStyle(bar).zoom, count: bar.querySelector('.books + b')?.textContent };
+      });
+      assert.equal(r.count, '13/13');
+      assert.ok(r.left >= 0 && r.right <= width, `${width}: the bar stays inside the screen: ${JSON.stringify(r)}`);
+      assert.ok(r.right <= r.sysLeft - 9, `${width}: the bar stays clear of ☰ 系统: ${JSON.stringify(r)}`);
+      assert.ok(r.height < 50 && Math.abs(r.dateTop - r.viewsTop) < 10, `${width}: the gamepad bar stays on one row: ${JSON.stringify(r)}`);
+    }
+    await page.setViewportSize({ width: 1024, height: 600 });
+    const frames = await page.evaluate(async () => {
+      document.body.dataset.input = 'pad';
+      const bar = document.querySelector('.topbar'), out = [];
+      for (let i = 0; i < 12; i++) {
+        dispatchEvent(new Event('resize'));
+        await new Promise((r) => requestAnimationFrame(r));
+        const b = bar.getBoundingClientRect();
+        out.push([b.left, b.width, b.height, +getComputedStyle(bar).zoom]);
+      }
+      return out;
+    });
+    for (let i = 1; i < frames.length; i++) assert.deepEqual(frames[i], frames[0], 'the fitted fallback-font bar stays put instead of breathing');
+    assert.deepEqual(page.errors, []);
+  } finally { await page.context().close(); }
+});
 
 // The open menu sits in the System button's wrapper (.sysbtns) and widens it leftward. A placement while it is open (here the window
 // resized) must still fit the bar to the button: once the menu closes, nothing places the HUD again, so a bar fitted to the open menu

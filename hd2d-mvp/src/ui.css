@@ -1488,9 +1488,6 @@ body[data-input=pad] .tree-pad-hint { display: inline; }
 body[data-input=pad][data-screen=strategy][data-pad-record-keys~="x"] .wikibtn kbd,
 body[data-input=pad][data-screen=strategy][data-pad-record-keys~="view"] .roadsbtn kbd { display: none; }
 
-/* Record shortcuts stay in ☰ 系统; laying them under the strategy bar made it a second row with a pad in hand. */
-.record-hints { display: none; }
-
 /* 更新 (src/app.js updateDialog) */
 .modal[data-modal=update] { width: min(520px, 94vw); }
 .update-now { font-size: 13px; color: var(--dim); margin: -4px 0 10px; }
