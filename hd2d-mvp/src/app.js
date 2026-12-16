@@ -2360,12 +2360,14 @@ async function roster({ city = null } = {}) {
 
 // 武将 and 正规军 (the soldiers his officers lead, 预备兵 apart) close the list (阿拉神丁@qq, 2026-11-19): a city's strength at a
 // glance, one's own and a scouted rival's alike (off the phone the panel is 侦察's report; the phone's 侦察 window shows the same list).
+// What 开发, 防灾 and 赈济 raise is green once at its cap (含辛@devblog #1095); 金, 米, 宝 and 预备兵 are spent, not developed.
+const STAT_FULL = new Set(['land', 'industry', 'pop', 'disaster', 'gov']);
 function cityStats(c) {
   // data-k: which number it is (showDeltas counts it up), not text; the label is game.stat_<k>, in the page's language.
   return h('div', { class: 'stats' },
     ...[['gold', c.gold], ['rice', c.rice], ['treasure', c.treasure], ['pop', c.pop * 100], ['land', c.land], ['industry', c.industry], ['gov', c.gov], ['disaster', c.disaster], ['reserve', c.reserve],
       ['officers', c.officers.length], ['troops', G.troopsOf(g, c)]]
-      .map(([k, v]) => h('div', { 'data-k': k }, h('span', {}, t(`game.stat_${k}`)), h('b', {}, v))));
+      .map(([k, v]) => { const full = STAT_FULL.has(k) && G.statFull(c, k); return h('div', { 'data-k': k, class: full ? 'full' : null, title: full ? t('rules.at_cap') : null }, h('span', {}, t(`game.stat_${k}`)), h('b', {}, v)); }));
 }
 
 // What the player knows of a city: all of his own and of an empty one; of a rival's, what 侦察 found this month or the three before.
@@ -2542,12 +2544,16 @@ function markNoStudy() {
   }
   $('.dock .tabs .btn[data-tab="town"]')?.classList.toggle('dim', TABS.town.every((x) => blocked(cid, x)));
 }
+const DEV_FIELDS = ['land', 'industry', 'pop'];
 // Why a command cannot run here right now (null when it can), so the dock can grey it out up front.
 function blocked(cid, act) {
   const c = g.cities[cid], f = D.cities[cid].facilities, [sell, buy] = D.cities[cid].rice_rate;
   const near = (pred) => G.roads(cid).some((n) => pred(g.cities[n]));
   if (!FREE.has(act) && g.books <= 0) return t('cmdmenu.no_books');
   switch (act) {
+    case 'develop': return DEV_FIELDS.every((k) => G.statFull(c, k)) ? t('rules.at_cap') : null;
+    case 'prevent': return G.statFull(c, 'disaster') ? t('rules.prevent_full') : null;
+    case 'alms': return G.statFull(c, 'gov') ? t('rules.gov_full') : null;
     case 'move': return near((n) => (n.faction === g.player || n.faction === NONE) && n.officers.length < 10) ? null : t('cmdmenu.no_dispatch_city');
     case 'march': return near((n) => n.faction !== g.player) ? null : t('cmdmenu.no_march_city');
     case 'conscript': return G.conscriptMax(c) ? null : t('cmdmenu.no_conscript');
@@ -2990,10 +2996,10 @@ async function command(cid, act) {
   switch (act) {
     case 'develop': {
       const was = devField, FIELD = { land: t('act.field_land'), industry: t('act.field_industry'), pop: t('act.field_pop') };
-      // The keys start on the field developed last (marked 上次), so the same again is one press.
-      const field = await modal(actName(act), (close) => [h('div', { class: 'cities' }, ...Object.entries(FIELD).map(([k, label]) => h('button', { class: 'btn', 'data-k': k, onclick: () => { devField = k; close(k); } }, t('act.develop_field', { field: label, n: k === 'pop' ? c.pop * 100 : c[k] }), k === was ? h('i', { class: 'lasttag' }) : null))),
+      // The keys start on the field developed last (marked 上次), so the same again is one press; once that one is full, on the first that is not.
+      const field = await modal(actName(act), (close) => [h('div', { class: 'cities' }, ...Object.entries(FIELD).map(([k, label]) => h('button', { class: 'btn', 'data-k': k, disabled: G.statFull(c, k), title: G.statFull(c, k) ? t('rules.at_cap') : null, onclick: () => { devField = k; close(k); } }, t('act.develop_field', { field: label, n: k === 'pop' ? c.pop * 100 : c[k] }), k === was ? h('i', { class: 'lasttag' }) : null))),
         PHONE ? h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => close(null) }, t('act.cancel'))) : null], // no Esc on a phone
-        { focus: (box) => (was ? box.querySelector(`[data-k="${was}"]`) : null) });
+        { focus: (box) => (was ? box.querySelector(`[data-k="${was}"]:not(:disabled)`) ?? box.querySelector('[data-k]:not(:disabled)') : null) });
       if (!field) return;
       const id = await executor(c, t('act.develop_who')); if (id == null) return;
       const cost = G.devCost(g, id);

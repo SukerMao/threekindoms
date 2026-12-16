@@ -313,7 +313,7 @@ const DEATH_P = [5, 10, 20, 37, 80, 160, 201];
 // a general brought to 0 HP in war is taken prisoner by the other side instead of slain, coming out with SPARED_HP.
 // A ruler too since 2026-11-26 (the mode is there to gather officers): taken, he leaves the field, so he no longer
 // holds his last city to day 30 as a ruler kept alive there did (Desktop 0.2.3, 2026-10-31); he serves his captor and
-// his house crowns an heir or falls (rulerTaken, succession). The original has no capture of a ruler. 斩首 stays.
+// his house crowns an heir or falls (rulerTaken, succession). The original has no capture of a ruler.
 export const SPARED_HP = 30;
 export const spared = (g, _id) => (g.noWarDeath ? 'captured' : null);
 // 心向 (search_preference: officers who favour a house when found). Under 武将不战死 it lapses once the house's ruler has
@@ -533,10 +533,13 @@ export function devCost(g, executor) { const r = rng(g); return [10, 12, 14, 16,
 // costs are not rolled until each is carried out).
 export const devCostRange = (g, executor) => { const b = bandI(g.officers[executor].int) * 4; return [10 + b, 18 + b]; };
 export const disasterCostRange = (g, executor) => { const b = [10, 13, 16][bandI(g.officers[executor].int)]; return [b, b + 3]; };
+// Where 开发, 防灾 and 赈济 stop (人口 in hundreds). statFull is >=: the 秘技 city's 土地 is 9999 (maxRulerCity).
+const STAT_CAP = { land: 999, industry: 999, pop: 9999, disaster: 99, gov: 100 };
+export const statFull = (c, k) => c[k] >= STAT_CAP[k];
 export function develop(g, cid, executor, field, cost) {
   const c = g.cities[cid], r = rng(g);
-  const cap = field === 'pop' ? 9999 : 999;
-  if (c[field] >= cap) return { ok: false, code: 'full', msg: t('rules.at_cap') };
+  const cap = STAT_CAP[field];
+  if (statFull(c, field)) return { ok: false, code: 'full', msg: t('rules.at_cap') };
   if (c.gold < cost) return { ok: false, code: 'gold', msg: t('rules.no_gold') };
   c.gold -= cost;
   const q = Math.floor((cost * g.officers[executor].int) / 100);
@@ -550,7 +553,7 @@ export function develop(g, cid, executor, field, cost) {
 export function disasterCost(g, executor) { const r = rng(g); return [10, 13, 16][bandI(g.officers[executor].int)] + r(4); }
 export function prevent(g, cid, executor, cost) {
   const c = g.cities[cid], r = rng(g);
-  if (c.disaster >= 99) return { ok: false, code: 'full', msg: t('rules.prevent_full') };
+  if (statFull(c, 'disaster')) return { ok: false, code: 'full', msg: t('rules.prevent_full') };
   if (c.gold < cost) return { ok: false, code: 'gold', msg: t('rules.no_gold') };
   c.gold -= cost;
   const q = Math.floor((cost * g.officers[executor].int) / 100), d = Math.max(1, Math.floor((q * (6 + r(5))) / 10));
@@ -569,7 +572,7 @@ export function reward(g, cid, target, gold, treasure = false) {
 }
 export function charity(g, cid, gold, rice) {
   const c = g.cities[cid], r = rng(g);
-  if (c.gov >= 100) return { ok: false, code: 'full', msg: t('rules.gov_full') };
+  if (statFull(c, 'gov')) return { ok: false, code: 'full', msg: t('rules.gov_full') };
   if ((!gold && !rice) || c.gold < gold || c.rice < rice) return { ok: false, code: 'gold', msg: t('rules.no_gold_rice') };
   c.gold -= gold; c.rice -= rice;
   const Vg = g.officers[c.officers[0]].virtue;
