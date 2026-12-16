@@ -1114,7 +1114,6 @@ export default {
 "game.orders":"命令书",
 "game.orig_name":"原版 {name}",
 "game.orig_name_tip":"「☰ 系统 → 地名」为考据时，城名旁注原版的名字",
-"game.pad_record_hints":"手柄存读档快捷键",
 "game.prefer_lapse":"心向{house}的人才（{names}{more}）不再心向，谁搜到都可招募。",
 "game.prefer_lapse_more":"等 {n} 人",
 "game.profiles":"资料",

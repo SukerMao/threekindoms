@@ -1143,7 +1143,6 @@ export default {
 "game.orders":"Orders",
 "game.orig_name":"Orig. {name}",
 "game.orig_name_tip":"With \"☰ System → Place names\" on Historical, the original game's name is noted beside the city's",
-"game.pad_record_hints":"Gamepad save/load shortcuts",
 "game.prefer_lapse":"Talents who favored {house} ({names}{more}) no longer do: whoever finds them can recruit them.",
 "game.prefer_lapse_more":", {n} in all",
 "game.profiles":"Profiles",
