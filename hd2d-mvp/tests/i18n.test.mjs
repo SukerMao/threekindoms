@@ -112,6 +112,14 @@ test('every officer has a zh-Hans and English biography', () => {
   }
 });
 
+test('Traditional conversion preserves contextual meanings in officer biographies', () => {
+  const hant = makeConverter(TABLE);
+  assert.ok(hant(ZH['officer_profile.xin_ping']).includes('袁譚敗亡後辛評亦遭殺害'));
+  assert.equal(hant('后辛'), '后辛');
+  assert.ok(hant(ZH['officer_profile.yang_yi']).includes('軍務調度'));
+  assert.ok(hant(ZH['officer_profile.zhang_fei']).includes('黑面濃鬚'));
+});
+
 test('every symbol the data uses has a zh-Hans and an English name', () => {
   const want = new Set(), use = (ns, key) => { if (key != null) want.add(`${ns}.${key}`); };
   for (const o of D.officers) { use('officer', o.key); use('army', o.army); }
