@@ -95,6 +95,16 @@ test('corrected officer names keep their IDs, old roster queries and format-1 pa
   } finally { setLocale('zh-Hans'); }
 });
 
+test('the first officer historical profiles have zh-Hans and English text', () => {
+  const keys = ['cao_cao', 'guan_yu', 'liu_bei', 'sima_yi', 'sun_quan', 'zhang_fei', 'zhou_yu', 'zhuge_liang'];
+  const officerKeys = new Set(D.officers.map((o) => o.key));
+  for (const key of keys) {
+    assert.ok(officerKeys.has(key), `officer profile key exists: ${key}`);
+    assert.ok(ZH[`officer_profile.${key}`], `zh-Hans profile missing: ${key}`);
+    assert.ok(EN[`officer_profile.${key}`], `English profile missing: ${key}`);
+  }
+});
+
 test('every symbol the data uses has a zh-Hans and an English name', () => {
   const want = new Set(), use = (ns, key) => { if (key != null) want.add(`${ns}.${key}`); };
   for (const o of D.officers) { use('officer', o.key); use('army', o.army); }
