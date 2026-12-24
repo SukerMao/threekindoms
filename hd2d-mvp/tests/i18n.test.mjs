@@ -118,6 +118,8 @@ test('Traditional conversion preserves contextual meanings in officer biographie
   assert.equal(hant('后辛'), '后辛');
   assert.ok(hant(ZH['officer_profile.yang_yi']).includes('軍務調度'));
   assert.ok(hant(ZH['officer_profile.zhang_fei']).includes('黑面濃鬚'));
+  for (const key of ['wu_yi', 'zhuge_jin', 'ma_chao']) assert.ok(hant(ZH[`officer_profile.${key}`]).includes('並成為'), key);
+  assert.equal(hant('并成'), '併成');
 });
 
 test('every symbol the data uses has a zh-Hans and an English name', () => {
