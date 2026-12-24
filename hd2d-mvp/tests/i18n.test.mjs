@@ -95,13 +95,20 @@ test('corrected officer names keep their IDs, old roster queries and format-1 pa
   } finally { setLocale('zh-Hans'); }
 });
 
-test('the first officer historical profiles have zh-Hans and English text', () => {
-  const keys = ['cao_cao', 'guan_yu', 'liu_bei', 'sima_yi', 'sun_quan', 'zhang_fei', 'zhou_yu', 'zhuge_liang'];
-  const officerKeys = new Set(D.officers.map((o) => o.key));
-  for (const key of keys) {
-    assert.ok(officerKeys.has(key), `officer profile key exists: ${key}`);
-    assert.ok(ZH[`officer_profile.${key}`], `zh-Hans profile missing: ${key}`);
-    assert.ok(EN[`officer_profile.${key}`], `English profile missing: ${key}`);
+test('every officer has a zh-Hans and English biography', () => {
+  const profileKeys = D.officers.map(({ key }) => `officer_profile.${key}`).sort();
+  assert.deepEqual(Object.keys(ZH).filter((key) => key.startsWith('officer_profile.')).sort(), profileKeys);
+  assert.deepEqual(Object.keys(EN).filter((key) => key.startsWith('officer_profile.')).sort(), profileKeys);
+  const zhProfiles = profileKeys.map((key) => ZH[key]), enProfiles = profileKeys.map((key) => EN[key]);
+  assert.equal(new Set(zhProfiles).size, profileKeys.length, 'zh-Hans biographies must be character-specific');
+  assert.equal(new Set(enProfiles).size, profileKeys.length, 'English biographies must be character-specific');
+  for (const { key } of D.officers) {
+    const zh = ZH[`officer_profile.${key}`];
+    assert.ok(zh, `zh-Hans profile missing: ${key}`);
+    assert.doesNotMatch(zh, /\?/, `zh-Hans profile contains a replacement placeholder: ${key}`);
+    const en = EN[`officer_profile.${key}`];
+    assert.ok(en, `English profile missing: ${key}`);
+    assert.doesNotMatch(en, /\?/, `English profile contains a replacement placeholder: ${key}`);
   }
 });
 
