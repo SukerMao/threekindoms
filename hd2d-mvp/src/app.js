@@ -2475,7 +2475,7 @@ function officerSheet(id, { live = null, history = null } = {}) {
           'aria-expanded': 'false',
           'aria-controls': `officer-history-${id}`,
           onclick: (e) => history.toggle(e.currentTarget),
-        }, t('game.history_description')) : null));
+        }, t('game.history_description')) : null)));
 }
 async function officerCard(id) {
   await modal(name(id), (close) => {
