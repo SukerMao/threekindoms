@@ -147,6 +147,7 @@ test('biographies agree with the record and with each other', () => {
   assert.match(zh('ma_yan'), /袁尚/); assert.doesNotMatch(zh('ma_yan'), /马超/);
   assert.match(zh('zhang_nan'), /袁绍、曹操/);
   for (const k of ['cheng_pu', 'mi_zhu', 'lv_fan']) assert.doesNotMatch(zh(k), /吴国建立后|蜀汉建立后/, k);
+  for (const k of ['cheng_pu', 'lv_fan']) assert.doesNotMatch(en(k), /proclaimed a kingdom/, k);
   assert.match(zh('wang_shuang'), /诸葛亮军所斩/); assert.match(en('wang_shuang'), /Zhuge Liang's army/);
   assert.match(zh('wu_lan'), /强端/); assert.match(en('wu_lan'), /Qiang Duan/);
   assert.match(en('huang_quan'), /Wu forces cut off/);
@@ -173,6 +174,8 @@ test('Traditional conversion preserves contextual meanings in officer biographie
     assert.ok(t.includes('保存') && !t.includes('儲存'), `${key}: ${t}`);
   }
   assert.ok(hant(ZH['officer_profile.song_xian']).includes('打開城門'));
+  assert.equal(hant('彻里吉'), '徹里吉');
+  for (const key of ['yueji', 'yadan']) assert.ok(hant(ZH[`officer_profile.${key}`]).includes('徹里吉'), key);
   assert.equal(hant('保存当前进度'), '儲存當前進度');
   assert.equal(hant('不支持 Zip64 压缩包'), '不支援 Zip64 壓縮包');
 });

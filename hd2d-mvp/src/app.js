@@ -2481,7 +2481,7 @@ async function officerCard(id) {
   await modal(name(id), (close) => {
     const key = `officer_profile.${D.officers[id].key}`;
     let open = false;
-    const showHistory = has(key) || has(key, 'zh-Hans');
+    const showHistory = has(key) || has(key, 'zh-Hans') || has(key, 'en');
     const aside = showHistory ? h('aside', { class: 'officer-history', id: `officer-history-${id}`, 'aria-labelledby': `officer-history-title-${id}`, hidden: true },
       h('h4', { id: `officer-history-title-${id}` }, t('game.history_description_title')),
       h('p', {}, t(key))) : null;
