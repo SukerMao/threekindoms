@@ -2449,8 +2449,8 @@ function officerRadar(id) {
   );
 }
 // One officer's particulars: the 人物志 card, and the 白兵 / 单挑 资料, where `live` carries the battle's own 体力 and
-// soldiers (written back to the record only when the battle ends) and `foot` is left out.
-function officerSheet(id, { live = null, foot = null, history = null } = {}) {
+// soldiers (written back to the record only when the battle ends).
+function officerSheet(id, { live = null, history = null } = {}) {
   const o = g.officers[id], d = D.officers[id], eq = D.equipment, f = live?.faction ?? G.factionOf(g, id), w = eq[o.weapon], a = eq[24 + o.armor];
   const hp = live?.hp ?? o.hp, soldiers = live?.soldiers ?? o.soldiers;
   const meter = (k, v, max = 100, cls = '') => h('div', { class: `meter ${cls}` }, h('span', {}, k), h('div', { class: 'track' }, h('i', { style: { width: `${Math.max(0, Math.min(100, (100 * v) / max))}%` } })), h('b', {}, max === 100 ? v : `${v}/${max}`));
@@ -2475,26 +2475,24 @@ function officerSheet(id, { live = null, foot = null, history = null } = {}) {
           'aria-expanded': 'false',
           'aria-controls': `officer-history-${id}`,
           onclick: (e) => history.toggle(e.currentTarget),
-        }, t('game.history_description')) : null),
-      foot));
+        }, t('game.history_description')) : null));
 }
 async function officerCard(id) {
   await modal(name(id), (close) => {
     const key = `officer_profile.${D.officers[id].key}`;
     let open = false;
-    const aside = h('aside', { class: 'officer-history', id: `officer-history-${id}`, 'aria-labelledby': `officer-history-title-${id}`, hidden: true },
+    const showHistory = has(key) || has(key, 'zh-Hans');
+    const aside = showHistory ? h('aside', { class: 'officer-history', id: `officer-history-${id}`, 'aria-labelledby': `officer-history-title-${id}`, hidden: true },
       h('h4', { id: `officer-history-title-${id}` }, t('game.history_description_title')),
-      h('p', {}, t(key)));
-    let layout;
-    const sheet = officerSheet(id, { history: has(key) ? { toggle: (button) => {
+      h('p', {}, t(key))) : null;
+    const sheet = officerSheet(id, { history: showHistory ? { toggle: (button) => {
       open = !open;
       aside.hidden = !open;
       button.setAttribute('aria-expanded', String(open));
       button.textContent = open ? t('game.history_description_close') : t('game.history_description');
-      if (open) aside.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (open) aside.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
     } } : null });
-    layout = h('div', { class: 'officer-history-layout' }, sheet, has(key) ? aside : null);
-    return [layout, h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => close() }, t('game.close'))) ];
+    return [h('div', { class: 'officer-history-layout' }, sheet, aside), h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => close() }, t('game.close'))) ];
   }, { wide: true, id: 'officer-card' });
 }
 // The 白兵 / 单挑 资料 (feedback R09, 2026-11-02; the original's 单挑 menu has it): both generals side by side in the order given
